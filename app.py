@@ -12,7 +12,7 @@ st.set_page_config(
 )
 
 # Encabezado principal
-st.title("🔬 BioMech Lab Analyzer v2.1")
+st.title("🔬 BioMech Lab Analyzer v2.2")
 st.markdown("### Plataforma de Análisis Neuromuscular y Relación Tensión-Longitud")
 st.markdown(
     """
@@ -29,7 +29,7 @@ unidad_fuerza = st.sidebar.radio(
     ["Newtons (N)", "Kilogramos-fuerza (kg / kgf)"]
 )
 
-# Factores de conversión base (Internamente el modelo base usa N)
+# Factores de conversión base
 es_kg = unidad_fuerza.startswith("Kilogramos")
 unidad_simbolo = "kg" if es_kg else "N"
 factor_conv = 1.0 / 9.80665 if es_kg else 1.0
@@ -51,10 +51,10 @@ if modulo.startswith("1."):
     
     col_config, col_data = st.columns([1, 2])
     
-    # Valores predeterminados según la unidad
-    def_cvm = round(380.0 * factor_conv, 1) if es_kg else 380.0
-    min_cvm = round(50.0 * factor_conv, 1) if es_kg else 50.0
-    max_cvm = round(1200.0 * factor_conv, 1) if es_kg else 1200.0
+    # Límites flexibles desde 0.0 para admitir cualquier valor clínico o en kg
+    min_cvm = 0.0
+    max_cvm = 200.0 if es_kg else 2000.0
+    def_cvm = 38.7 if es_kg else 380.0
     
     with col_config:
         st.subheader("⚙️ Configuración de Entrada")
@@ -80,7 +80,7 @@ if modulo.startswith("1."):
             fuerza_en_kg = cvm_max / 9.80665
             st.caption(f"🔄 Equivalencia: **{cvm_max:.1f} N ≈ {fuerza_en_kg:.1f} kg**")
         
-        st.markdown(f"#### Escalones Calculados (% CVM)")
+        st.markdown("#### Escalones Calculados (% CVM)")
         escalones_pct = [20, 40, 60, 80, 100]
         fuerzas_obj = [round(cvm_max * (p / 100.0), 1) for p in escalones_pct]
         
@@ -96,11 +96,11 @@ if modulo.startswith("1."):
         # Conversión interna para normalizar el cálculo de sEMG
         cvm_n_norm = cvm_max * 9.80665 if es_kg else cvm_max
         semg_simulada = [
-            round(85.0 * (cvm_n_norm / 380.0), 1),
-            round(190.0 * (cvm_n_norm / 380.0), 1),
-            round(340.0 * (cvm_n_norm / 380.0), 1),
-            round(580.0 * (cvm_n_norm / 380.0), 1),
-            round(850.0 * (cvm_n_norm / 380.0), 1)
+            round(85.0 * (cvm_n_norm / 380.0), 1) if cvm_n_norm > 0 else 0.0,
+            round(190.0 * (cvm_n_norm / 380.0), 1) if cvm_n_norm > 0 else 0.0,
+            round(340.0 * (cvm_n_norm / 380.0), 1) if cvm_n_norm > 0 else 0.0,
+            round(580.0 * (cvm_n_norm / 380.0), 1) if cvm_n_norm > 0 else 0.0,
+            round(850.0 * (cvm_n_norm / 380.0), 1) if cvm_n_norm > 0 else 0.0
         ]
         
         if modo_semg.startswith("Simulación"):
@@ -112,7 +112,7 @@ if modulo.startswith("1."):
             semg_final = []
             for i, p in enumerate(escalones_pct):
                 with col_in1 if i < 3 else col_in2:
-                    val = st.number_input(f"sEMG RMS al {p}% CVM (μV):", value=float(semg_simulada[i]), step=10.0)
+                    val = st.number_input(f"sEMG RMS al {p}% CVM (μV):", min_value=0.0, value=float(semg_simulada[i]), step=10.0)
                     semg_final.append(val)
 
         # Gráfico interactivo con Plotly
@@ -216,15 +216,15 @@ elif modulo.startswith("2."):
     with col_b_input:
         st.subheader("📥 Registro por Ángulo Articular")
         
-        st.markdown(f"#### 1. Posición Corta (120° Flexión)")
+        st.markdown("#### 1. Posición Corta (120° Flexión)")
         corta_reposo = st.number_input(f"Reposo a 120° ({unidad_simbolo}):", min_value=0.0, value=0.0, disabled=True)
         corta_cvm = st.number_input(f"CVM Máxima a 120° ({unidad_simbolo}):", min_value=0.0, value=float(def_corta), step=1.0 if es_kg else 5.0)
         
-        st.markdown(f"#### 2. Posición Óptima L₀ (90° Flexión)")
+        st.markdown("#### 2. Posición Óptima L₀ (90° Flexión)")
         optima_reposo = st.number_input(f"Reposo a 90° ({unidad_simbolo}):", min_value=0.0, value=0.0, disabled=True)
         optima_cvm = st.number_input(f"CVM Máxima a 90° ({unidad_simbolo}):", min_value=0.0, value=float(def_optima), step=1.0 if es_kg else 5.0)
         
-        st.markdown(f"#### 3. Posición Larga / Estirado (0° Extensión)")
+        st.markdown("#### 3. Posición Larga / Estirado (0° Extensión)")
         larga_reposo = st.number_input(
             f"Reposo a 0° - Tensión Pasiva ({unidad_simbolo}):",
             min_value=0.0,
@@ -244,7 +244,7 @@ elif modulo.startswith("2."):
         activa_larga = round(max(0.0, larga_cvm - larga_reposo), 1)
 
     with col_b_plot:
-        st.subheader(f"📊 Descomposición de Tensión: Activa vs. Pasiva (Titina)")
+        st.subheader("📊 Descomposición de Tensión: Activa vs. Pasiva (Titina)")
         
         angulos = ["120° (Corta)", "90° (Óptima L₀)", "0° (Larga - Estirada)"]
         
