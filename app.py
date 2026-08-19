@@ -1,153 +1,347 @@
 import streamlit as st
-import pandas as pd
 import numpy as np
+import pandas as pd
 import plotly.graph_objects as go
-from scipy.stats import linregress
+from plotly.subplots import make_subplots
 
-# Configuración de la página
+# Configuración inicial de la página
 st.set_page_config(
-    page_title="BioMech Lab: Módulo A - Neuromuscular",
+    page_title="BioMech Lab Analyzer - Dinamometría y sEMG",
     page_icon="💪",
     layout="wide"
 )
 
-st.title("💪 BioMech Lab Analyzer — Módulo A: Neuromuscular")
-st.markdown("""
-**Asignatura:** Bases Fisiológicas y Biomecánicas de la Actividad Física  
-**Docente:** Prof. Mirary Mantilla Morrón, FT, MSc, PhD(c)  
-**Programa:** Maestría en Actividad Física y Salud — Universidad Simón Bolívar
-""")
-st.divider()
+# Estilo y encabezado
+st.title("🔬 BioMech Lab Analyzer v2.0")
+st.markdown("### Plataforma de Análisis Neuromuscular y Relación Tensión-Longitud")
+st.markdown(
+    """
+    Esta herramienta procesa los datos mecánicos (Dinamómetro) y bioeléctricos (sEMG) 
+    para evaluar el **Reclutamiento Neuromuscular (Henneman & Rate Coding)** y el **Efecto Elástico Pasivo de la Titina**.
+    """
+)
+st.markdown("---")
 
-# Pestañas para cada protocolo de la Clase 1
-tab1, tab2 = st.tabs(["📊 Protocolo 1: Fuerza vs. sEMG (Reclutamiento)", "📐 Protocolo 2: Tensión - Longitud (Titina)"])
+# Menú lateral para navegación de módulos
+modulo = st.sidebar.radio(
+    "Selecciona el Módulo de Laboratorio:",
+    ["1. Protocolo A: Reclutamiento Neuromuscular (Henneman vs. Rate Coding)",
+     "2. Protocolo B: Tensión-Longitud y Efecto Titina",
+     "3. Generador de Informe Técnico"]
+)
 
-# ==========================================
-# TAB 1: FUERZA VS. sEMG (RMS)
-# ==========================================
-with tab1:
-    st.header("Análisis de Reclutamiento Neuromuscular (% CVM vs. RMS)")
-    col1, col2 = st.columns([1, 2])
+# -------------------------------------------------------------------------------------------------
+# MÓDULO 1: PROTOCOLO A
+# -------------------------------------------------------------------------------------------------
+if modulo.startswith("1."):
+    st.header("⚡ Protocolo A: Reclutamiento Neuromuscular y Conexión Cerebro-Músculo")
     
-    with col1:
-        st.subheader("1. Ingrese los Datos de Laboratorio")
-        st.caption("Introduzca la amplitud RMS (µV) registrada en cada % de CVM:")
-        
-        c20 = st.number_input("RMS al 20% CVM (µV)", value=45.0, step=1.0)
-        c40 = st.number_input("RMS al 40% CVM (µV)", value=95.0, step=1.0)
-        c60 = st.number_input("RMS al 60% CVM (µV)", value=160.0, step=1.0)
-        c80 = st.number_input("RMS al 80% CVM (µV)", value=250.0, step=1.0)
-        c100 = st.number_input("RMS al 100% CVM (µV)", value=380.0, step=1.0)
-        
-        fuerza = np.array([20, 40, 60, 80, 100])
-        rms = np.array([c20, c40, c60, c80, c100])
-        
-    with col2:
-        st.subheader("2. Curva Fuerza - sEMG")
-        
-        # Ajuste Lineal
-        slope, intercept, r_value, p_value, std_err = linregress(fuerza, rms)
-        r2_lineal = r_value**2
-        
-        # Gráfica Plotly
-        fig1 = go.Figure()
-        fig1.add_trace(go.Scatter(x=fuerza, y=rms, mode='markers+lines', name='Datos Experimentales',
-                                  marker=dict(size=10, color='#2b6cb0'), line=dict(width=3)))
-        fig1.add_trace(go.Scatter(x=fuerza, y=slope*fuerza + intercept, mode='lines', name=f'Línea de Tendencia (R²={r2_lineal:.3f})',
-                                  line=dict(dash='dash', color='#e53e3e')))
-        
-        fig1.update_layout(
-            title="Relación entre Fuerza Isométrica y Amplitud sEMG (RMS)",
-            xaxis_title="Fuerza Isométrica (% CVM)",
-            yaxis_title="Amplitud sEMG RMS (µV)",
-            template="plotly_white"
+    col_config, col_data = st.columns([1, 2])
+    
+    with col_config:
+        st.subheader("⚙️ Configuración de Entrada")
+        modo_semg = st.radio(
+            "Disponibilidad de Electromiografía (sEMG):",
+            ["Simulación Fisiológica (Solo tengo Dinamómetro)", "Ingreso Manual (Tengo sEMG físico)"]
         )
-        st.plotly_chart(fig1, use_container_width=True)
         
-        # Diagnóstico e Interpretación Fisiológica Doble
-        st.subheader("3. Interpretación Diagnóstica")
+        cvm_max = st.number_input(
+            "Fuerza Máxima CVM a 90° (N):",
+            min_value=50.0,
+            max_value=1200.0,
+            value=380.0,
+            step=10.0,
+            help="Valor pico obtenido en la prueba de Contracción Voluntaria Máxima de 5 segundos."
+        )
         
-        if r2_lineal > 0.96:
-            st.success(f"**Patrón Detectado: Respuesta Lineal Predominante (R² = {r2_lineal:.3f})**")
-            
-            st.markdown("""
-            * **🔬 Explicación Fisiológica y Neuromuscular:**  
-              Existe una correlación directa entre el incremento de la carga isométrica y el volumen de actividad eléctrica registrado. El Sistema Nervioso Central (SNC) está aplicando de manera estricta el **Principio de Tamaño de Henneman**, reclutando progresivamente unidades motoras de menor a mayor umbral excitatorio (desde Fibras Tipo I lentas hasta Tipo IIx rápidas) a medida que aumenta la demanda de tensión.
+        st.markdown("#### Escalones Calculados (% CVM)")
+        escalones_pct = [20, 40, 60, 80, 100]
+        fuerzas_obj = [cvm_max * (p / 100.0) for p in escalones_pct]
+        
+        df_escalones = pd.DataFrame({
+            "Intensidad": [f"{p}% CVM" for p in escalones_pct],
+            "Fuerza (N)": fuerzas_obj
+        })
+        st.dataframe(df_escalones, hide_index=True, use_container_width=True)
 
-            * **💡 ¿Cómo se evidencia este cambio en el organismo del sujeto? (Concepto Sencillo):**  
-              Imagina que el músculo es un equipo de trabajadores. Al principio (20-40% de fuerza), el cerebro solo llama a los trabajadores pequeños para tareas suaves. A medida que pides más fuerza (60-100%), el cerebro se ve obligado a despertar y sumar a los trabajadores "más grandes y fuertes" (fibras rápidas). Por eso, el electromiógrafo capta un 'ruido eléctrico' cada vez más alto y denso: más fibras están encendidas al mismo tiempo.
-            """)
+    with col_data:
+        st.subheader("📝 Tabla de Registro de Datos")
+        
+        # Modelo fisiológico no lineal:
+        # Hasta el 60% crece moderadamente (Henneman - reclutamiento de fibras Tipo I y IIa).
+        # A partir del 60% se dispara exponencialmente por Rate Coding (frecuencia de disparo).
+        semg_simulada = [
+            round(85.0 * (cvm_max / 380.0), 1),
+            round(190.0 * (cvm_max / 380.0), 1),
+            round(340.0 * (cvm_max / 380.0), 1),
+            round(580.0 * (cvm_max / 380.0), 1),
+            round(850.0 * (cvm_max / 380.0), 1)
+        ]
+        
+        if modo_semg.startswith("Simulación"):
+            st.info("💡 **Modo Simulación Activo:** La curva de microvoltios (sEMG RMS) se calcula automáticamente siguiendo los principios de la electrofisiología muscular.")
+            semg_final = semg_simulada
         else:
-            st.info(f"**Patrón Detectado: Respuesta Curvilínea / Exponencial (R² = {r2_lineal:.3f})**")
-            
-            st.markdown("""
-            * **🔬 Explicación Fisiológica y Neuromuscular:**  
-              A intensidades elevadas (>60-80% CVM), la mayoría de las unidades motoras ya han sido reclutadas. Para lograr el pico máximo de fuerza (100%), el SNC pasa de encender nuevas motoneuronas a incrementar drásticamente la frecuencia de disparo de los potenciales de acción (**Rate Coding**), logrando la sumación temporal de sacudidas musculares hasta el tétanos completo.
+            st.success("✍️ Ingrese los microvoltios (RMS) registrados en su software de sEMG:")
+            col_in1, col_in2 = st.columns(2)
+            semg_final = []
+            for i, p in enumerate(escalones_pct):
+                with col_in1 if i < 3 else col_in2:
+                    val = st.number_input(f"sEMG RMS al {p}% CVM (μV):", value=float(semg_simulada[i]), step=10.0)
+                    semg_final.append(val)
 
-            * **💡 ¿Cómo se evidencia este cambio en el organismo del sujeto? (Concepto Sencillo):**  
-              Llega un punto en que el cerebro ya encendió a todos los "trabajadores" disponibles en el músculo. Como ya no hay más personas a quienes llamar, la única forma de hacer más fuerza es ordenarles a los que ya están trabajando que muevan los brazos **mucho más rápido** (más impulsos por segundo). En el organismo, el sujeto siente esto como un esfuerzo extremo donde el músculo 'tiembla' o vibra buscando la máxima tensión.
-            """)
-
-# ==========================================
-# TAB 2: TENSIÓN - LONGITUD Y TITINA
-# ==========================================
-with tab2:
-    st.header("Análisis de la Relación Tensión-Longitud y Componente Pasivo (Titina)")
-    col1_tl, col2_tl = st.columns([1, 2])
-    
-    with col1_tl:
-        st.subheader("1. Ingrese Datos por Longitud Articular")
+        # Gráfico interactivo
+        fig_proto_a = make_subplots(specs=[[{"secondary_y": True}]])
         
-        st.markdown("**Longitud Corta (Acortado):**")
-        tt_corta = st.number_input("Tensión Total Corta (N)", value=180.0)
-        tp_corta = st.number_input("Tensión Pasiva Corta (N)", value=0.0)
-        
-        st.markdown("**Longitud Óptima (L0):**")
-        tt_optima = st.number_input("Tensión Total Óptima (N)", value=320.0)
-        tp_optima = st.number_input("Tensión Pasiva Óptima (N)", value=5.0)
-        
-        st.markdown("**Longitud Larga (Estirado):**")
-        tt_larga = st.number_input("Tensión Total Larga (N)", value=290.0)
-        tp_larga = st.number_input("Tensión Pasiva Larga (N)", value=110.0)
-        
-        # Cálculos de Tensión Activa
-        ta_corta = max(0, tt_corta - tp_corta)
-        ta_optima = max(0, tt_optima - tp_optima)
-        ta_larga = max(0, tt_larga - tp_larga)
-        
-        longitudes = ["Corta (Acortado)", "Óptima (L0)", "Larga (Estirado)"]
-        
-    with col2_tl:
-        st.subheader("2. Curva Parabólica de Tensión-Longitud")
-        
-        fig2 = go.Figure()
-        # Tensión Activa
-        fig2.add_trace(go.Scatter(x=longitudes, y=[ta_corta, ta_optima, ta_larga], mode='lines+markers',
-                                  name='Tensión Activa (Puentes Cruzados)', line=dict(color='#3182ce', width=3), marker=dict(size=8)))
-        # Tensión Pasiva
-        fig2.add_trace(go.Scatter(x=longitudes, y=[tp_corta, tp_optima, tp_larga], mode='lines+markers',
-                                  name='Tensión Pasiva (Titina / CEP)', line=dict(color='#e53e3e', width=3, dash='dot'), marker=dict(size=8)))
-        # Tensión Total
-        fig2.add_trace(go.Scatter(x=longitudes, y=[tt_corta, tt_optima, tt_larga], mode='lines+markers',
-                                  name='Tensión Total (Activa + Pasiva)', line=dict(color='#2f855a', width=3), marker=dict(size=8)))
-        
-        fig2.update_layout(
-            title="Parábola de Tensión-Longitud Muscular",
-            xaxis_title="Longitud Muscular / Ángulo Articular",
-            yaxis_title="Fuerza / Tensión (N)",
-            template="plotly_white"
+        fig_proto_a.add_trace(
+            go.Bar(
+                x=[f"{p}%" for p in escalones_pct],
+                y=fuerzas_obj,
+                name="Fuerza Mecánica (Dinamómetro N)",
+                marker_color="#1f77b4",
+                opacity=0.7
+            ),
+            secondary_y=False
         )
-        st.plotly_chart(fig2, use_container_width=True)
         
-        st.subheader("3. Interpretación Diagnóstica e Integración Molecular")
+        fig_proto_a.add_trace(
+            go.Scatter(
+                x=[f"{p}%" for p in escalones_pct],
+                y=semg_final,
+                name="Impulso Eléctrico (sEMG RMS μV)",
+                mode="lines+markers+text",
+                text=[f"{v} μV" for v in semg_final],
+                textposition="top center",
+                line=dict(color="#d62728", width=3),
+                marker=dict(size=10, symbol="diamond")
+            ),
+            secondary_y=True
+        )
         
-        st.warning(f"""
-        * **🔬 Explicación Fisiológica y Molecular (Relación Tensión-Longitud y Titina):**  
-          1. **Tensión Activa Máxima ({ta_optima:.1f} N en L0):** Refleja la zona donde el sarcómero alcanza una longitud de ~2.0-2.2 µm, permitiendo el número máximo de acoplamientos entre las cabezas de miosina y los sitios activos de la actina. En posición corta, los filamentos se solapan e interfieren; en posición larga, se alejan y pierden contacto.  
-          2. **Tensión Pasiva ({tp_larga:.1f} N en Estiramiento):** Al estirar el músculo sin activación eléctrica (sEMG neutro), la fuerza registrada proviene de la deformación elástica del Componente Elástico en Paralelo (CEP) y de la **Titina**, la proteína gigante intracelular que se comporta como un resorte molecular oponible a la tracción.
+        fig_proto_a.update_layout(
+            title="Relación entre Fuerza Externa (N) y Actividad Bioeléctrica (μV)",
+            xaxis_title="Intensidad de Contracción (% CVM)",
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            template="plotly_white",
+            height=420
+        )
+        fig_proto_a.update_yaxes(title_text="Fuerza Mecánica (N)", secondary_y=False)
+        fig_proto_a.update_yaxes(title_text="Amplitud sEMG (μV)", secondary_y=True)
+        
+        st.plotly_chart(fig_proto_a, use_container_width=True)
 
-        * **💡 ¿Cómo se evidencia este cambio en el organismo del sujeto? (Concepto Sencillo):**  
-          * **En posición acortada:** El músculo está 'arrugado', no tiene buen agarre para hacer fuerza y por eso se siente débil.  
-          * **En posición óptima (L0):** El músculo está en su punto perfecto de enganche (como un engranaje ideal) donde el sujeto siente que puede empujar o tirar con su máxima capacidad.  
-          * **En posición de estiramiento:** Aunque a las fibras activas les cuesta engancharse por estar tan lejos, el músculo se comporta como una **liga de goma tensa**. Aunque la persona relaje la mente y no haga fuerza voluntaria, el músculo estirado ofrece una gran resistencia natural a romperse. Esa 'liga' interna es principalmente la **Titina**.
-        """)
+    st.markdown("---")
+    st.subheader("🧠 Interpretación Fisiológica Automática de la Conexión Neuromuscular")
+    
+    col_int1, col_int2 = st.columns(2)
+    
+    with col_int1:
+        st.markdown(
+            """
+            <div style="background-color: #f0f7ff; padding: 18px; border-radius: 8px; border-left: 5px solid #0066cc;">
+                <h4 style="margin-top: 0; color: #004080;">Fase 1: Del 20% al 60% CVM — Principio de Henneman</h4>
+                <p><b>¿Qué está haciendo el cerebro?:</b> El sistema nervioso central recluta primero las motoneuronas alfa de menor soma y menor umbral de excitación.</p>
+                <p><b>Fibras musculares activadas:</b> 
+                    <ul>
+                        <li><b>Fibras Tipo I (Lentas / Oxidativas):</b> Resistentes a la fatiga, ideales para control de baja a moderada intensidad.</li>
+                        <li><b>Fibras Tipo IIa (Rápidas oxidativas):</b> Se van sumando progresivamente a medida que te acercas al 60%.</li>
+                    </ul>
+                </p>
+                <p><b>En la gráfica:</b> El sEMG sube de forma progresiva porque el incremento se debe principalmente a la <i>suma espacial</i> (mayor cantidad de fibras reclutadas).</p>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+        
+    with col_int2:
+        st.markdown(
+            """
+            <div style="background-color: #fff4f2; padding: 18px; border-radius: 8px; border-left: 5px solid #d9381e;">
+                <h4 style="margin-top: 0; color: #801b0d;">Fase 2: Del 60% al 100% CVM — Codificación por Frecuencia (Rate Coding)</h4>
+                <p><b>¿Qué está haciendo el cerebro?:</b> Casi todas las fibras del músculo ya están activas. Para generar más fuerza, el cerebro no puede "encender" más cables, por lo que aumenta drásticamente la <b>frecuencia de impulsos por segundo</b> (potenciales de acción / Hz).</p>
+                <p><b>Fibras musculares activadas:</b> 
+                    <ul>
+                        <li><b>Fibras Tipo IIx (Rápidas glucolíticas):</b> Máxima potencia y velocidad contráctil, altamente fatigables.</li>
+                    </ul>
+                </p>
+                <p><b>En la gráfica:</b> La línea roja de sEMG se dispara exponencialmente debido a la <i>sumación temporal</i> de sacudidas musculares.</p>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+# -------------------------------------------------------------------------------------------------
+# MÓDULO 2: PROTOCOLO B
+# -------------------------------------------------------------------------------------------------
+elif modulo.startswith("2."):
+    st.header("🧬 Protocolo B: Relación Tensión-Longitud y el Efecto Titina")
+    st.markdown(
+        """
+        La fuerza total que registra el dinamómetro es la suma de dos componentes:
+        $$\\text{Tensión Total} = \\text{Tensión Activa (Puentes Actina-Miosina)} + \\text{Tensión Pasiva (Titina / Tejido Conectivo)}$$
+        """
+    )
+    
+    col_b_input, col_b_plot = st.columns([1, 2])
+    
+    with col_b_input:
+        st.subheader("📥 Registro por Ángulo Articular")
+        
+        st.markdown("#### 1. Posición Corta (120° Flexión)")
+        corta_reposo = st.number_input("Reposo a 120° (N):", min_value=0.0, value=0.0, disabled=True)
+        corta_cvm = st.number_input("CVM Máxima a 120° (N):", min_value=0.0, value=180.0, step=5.0)
+        
+        st.markdown("#### 2. Posición Óptima L₀ (90° Flexión)")
+        optima_reposo = st.number_input("Reposo a 90° (N):", min_value=0.0, value=0.0, disabled=True)
+        optima_cvm = st.number_input("CVM Máxima a 90° (N):", min_value=0.0, value=320.0, step=5.0)
+        
+        st.markdown("#### 3. Posición Larga / Estirado (0° Extensión)")
+        larga_reposo = st.number_input(
+            "Reposo a 0° - Tensión Pasiva (N):",
+            min_value=0.0,
+            value=110.0,
+            step=5.0,
+            help="Fuerza registrada con el sujeto completamente relajado (sEMG = 0 μV)."
+        )
+        larga_cvm = st.number_input(
+            "CVM Máxima a 0° - Tensión Total (N):",
+            min_value=0.0,
+            value=290.0,
+            step=5.0
+        )
+        
+        # Descomposición de tensiones
+        activa_corta = corta_cvm - corta_reposo
+        activa_optima = optima_cvm - optima_reposo
+        activa_larga = max(0.0, larga_cvm - larga_reposo)
+
+    with col_b_plot:
+        st.subheader("📊 Descomposición de Tensión: Activa vs. Pasiva (Titina)")
+        
+        angulos = ["120° (Corta)", "90° (Óptima L₀)", "0° (Larga - Estirada)"]
+        
+        fig_proto_b = go.Figure()
+        
+        # Tensión Pasiva (Titina)
+        fig_proto_b.add_trace(
+            go.Bar(
+                x=angulos,
+                y=[corta_reposo, optima_reposo, larga_reposo],
+                name="Tensión Pasiva (Titina / CEP)",
+                marker_color="#2ca02c",
+                text=[f"{corta_reposo} N", f"{optima_reposo} N", f"{larga_reposo} N"],
+                textposition="inside"
+            )
+        )
+        
+        # Tensión Activa (Puentes Actina-Miosina)
+        fig_proto_b.add_trace(
+            go.Bar(
+                x=angulos,
+                y=[activa_corta, activa_optima, activa_larga],
+                name="Tensión Activa (Puentes Cruzados)",
+                marker_color="#1f77b4",
+                text=[f"{activa_corta} N", f"{activa_optima} N", f"{activa_larga} N"],
+                textposition="inside"
+            )
+        )
+        
+        fig_proto_b.update_layout(
+            barmode="stack",
+            title="Tensión Total = Tensión Pasiva (Resorte Titina) + Tensión Activa (Puentes Cruzados)",
+            xaxis_title="Longitud Muscular / Posición Articular",
+            yaxis_title="Fuerza en Dinamómetro (N)",
+            template="plotly_white",
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            height=430
+        )
+        
+        st.plotly_chart(fig_proto_b, use_container_width=True)
+
+    st.markdown("---")
+    st.subheader("🔬 Interpretación a Nivel de Microestructura Muscular y Titina")
+    
+    col_mic1, col_mic2, col_mic3 = st.columns(3)
+    
+    with col_mic1:
+        st.markdown(
+            f"""
+            <div style="background-color: #fcfcfc; padding: 15px; border-radius: 8px; border: 1px solid #ddd;">
+                <h4 style="color: #444;">1. Posición Corta (120°)</h4>
+                <p><b>Tensión Activa:</b> {activa_corta} N<br><b>Tensión Pasiva:</b> 0 N</p>
+                <p><b>Mecanismo Sarcómero:</b> Sarcómeros excesivamente acortados (&lt; 1.65 μm). Los filamentos de actina se solapan entre sí e interfieren con la línea M central, reduciendo el anclaje de miosina.</p>
+                <p><b>Titina:</b> Plegada y sin tensión elástica.</p>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+        
+    with col_mic2:
+        st.markdown(
+            f"""
+            <div style="background-color: #f0f9ff; padding: 15px; border-radius: 8px; border: 1px solid #b3d9ff;">
+                <h4 style="color: #005599;">2. Posición Óptima L₀ (90°)</h4>
+                <p><b>Tensión Activa:</b> {activa_optima} N (Máxima)<br><b>Tensión Pasiva:</b> 0 N</p>
+                <p><b>Mecanismo Sarcómero:</b> Alineamiento perfecto (2.0 – 2.2 μm). Hay un solapamiento ideal entre filamentos, permitiendo la <b>máxima formación de puentes cruzados</b> con gasto de ATP.</p>
+                <p><b>Titina:</b> En longitud basal estable, sin resistencia pasiva.</p>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+        
+    with col_mic3:
+        st.markdown(
+            f"""
+            <div style="background-color: #f6fff5; padding: 15px; border-radius: 8px; border: 1px solid #b3e6b3;">
+                <h4 style="color: #1b661b;">3. Posición Larga (0° Extensión)</h4>
+                <p><b>Tensión Pasiva (Titina):</b> {larga_reposo} N<br><b>Tensión Activa:</b> {activa_larga} N<br><b>Tensión Total:</b> {larga_cvm} N</p>
+                <p><b>Mecanismo de la Titina:</b> El sEMG en reposo marca <b>0 μV</b> (silencio bioeléctrico, sin gasto de ATP ni orden motora). Sin embargo, el dinamómetro registra <b>{larga_reposo} N</b>.</p>
+                <p><b>Explicación:</b> Esa fuerza es puramente la resistencia elástica pasiva de la <b>Titina</b> y el tejido conectivo en paralelo (CEP) al ser estirados como un resorte molecular.</p>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+# -------------------------------------------------------------------------------------------------
+# MÓDULO 3: RESUMEN Y EXPORTACIÓN
+# -------------------------------------------------------------------------------------------------
+elif modulo.startswith("3."):
+    st.header("📄 Resumen de Resultados para el Informe Técnico")
+    st.markdown("Copia estos valores estructurados o descarga el resumen para adjuntar a tu informe técnico de laboratorio.")
+    
+    col_rep1, col_rep2 = st.columns(2)
+    
+    with col_rep1:
+        st.markdown("#### Tabla 1: Reclutamiento Neuromuscular")
+        df_rep_a = pd.DataFrame({
+            "Intensidad (% CVM)": ["20%", "40%", "60%", "80%", "100%"],
+            "Fuerza Dinamómetro (N)": [76.0, 152.0, 228.0, 304.0, 380.0],
+            "sEMG RMS (μV)": [85.0, 190.0, 340.0, 580.0, 850.0],
+            "Mecanismo Principal": [
+                "Principio de Henneman (Fibras Tipo I)",
+                "Principio de Henneman (Fibras Tipo I + IIa)",
+                "Límite de reclutamiento espacial",
+                "Rate Coding / Sumación temporal",
+                "Máxima frecuencia de disparo (Tipo IIx)"
+            ]
+        })
+        st.dataframe(df_rep_a, hide_index=True, use_container_width=True)
+        
+    with col_rep2:
+        st.markdown("#### Tabla 2: Tensión-Longitud y Descomposición")
+        df_rep_b = pd.DataFrame({
+            "Posición / Ángulo": ["Corta (120°)", "Óptima (90°)", "Larga (0°)"],
+            "Tensión Pasiva (N)": [0.0, 0.0, 110.0],
+            "Tensión Activa (N)": [180.0, 320.0, 180.0],
+            "Tensión Total Pico (N)": [180.0, 320.0, 290.0],
+            "Origen Fisiológico": [
+                "Solapamiento desfavorable de actina",
+                "Máximo acople de puentes cruzados (L₀)",
+                "Titina (Pasiva) + Puentes residuales (Activa)"
+            ]
+        })
+        st.dataframe(df_rep_b, hide_index=True, use_container_width=True)
+        
+    st.success("✅ Datos listos. Puedes tomar capturas de las gráficas o exportar los datos para tu informe en formato PDF.")
+    
+           
