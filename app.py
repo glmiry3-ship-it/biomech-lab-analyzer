@@ -12,7 +12,7 @@ st.set_page_config(
 )
 
 # Encabezado principal
-st.title("🔬 BioMech Lab Analyzer v2.0")
+st.title("🔬 BioMech Lab Analyzer v2.1")
 st.markdown("### Plataforma de Análisis Neuromuscular y Relación Tensión-Longitud")
 st.markdown(
     """
@@ -22,7 +22,18 @@ st.markdown(
 )
 st.markdown("---")
 
-# Menú lateral de navegación
+# Menú lateral de navegación y configuración de unidades
+st.sidebar.header("⚙️ Configuración Global")
+unidad_fuerza = st.sidebar.radio(
+    "Unidad de Medida de Fuerza:",
+    ["Newtons (N)", "Kilogramos-fuerza (kg / kgf)"]
+)
+
+# Factores de conversión base (Internamente el modelo base usa N)
+es_kg = unidad_fuerza.startswith("Kilogramos")
+unidad_simbolo = "kg" if es_kg else "N"
+factor_conv = 1.0 / 9.80665 if es_kg else 1.0
+
 modulo = st.sidebar.radio(
     "Selecciona el Módulo de Laboratorio:",
     [
@@ -40,6 +51,11 @@ if modulo.startswith("1."):
     
     col_config, col_data = st.columns([1, 2])
     
+    # Valores predeterminados según la unidad
+    def_cvm = round(380.0 * factor_conv, 1) if es_kg else 380.0
+    min_cvm = round(50.0 * factor_conv, 1) if es_kg else 50.0
+    max_cvm = round(1200.0 * factor_conv, 1) if es_kg else 1200.0
+    
     with col_config:
         st.subheader("⚙️ Configuración de Entrada")
         modo_semg = st.radio(
@@ -48,37 +64,47 @@ if modulo.startswith("1."):
         )
         
         cvm_max = st.number_input(
-            "Fuerza Máxima CVM a 90° (N):",
-            min_value=50.0,
-            max_value=1200.0,
-            value=380.0,
-            step=10.0,
+            f"Fuerza Máxima CVM a 90° ({unidad_simbolo}):",
+            min_value=float(min_cvm),
+            max_value=float(max_cvm),
+            value=float(def_cvm),
+            step=1.0 if es_kg else 10.0,
             help="Valor pico obtenido en la prueba de Contracción Voluntaria Máxima de 5 segundos."
         )
         
-        st.markdown("#### Escalones Calculados (% CVM)")
+        # Mostrar equivalencia en la otra unidad
+        if es_kg:
+            fuerza_en_n = cvm_max * 9.80665
+            st.caption(f"🔄 Equivalencia: **{cvm_max:.1f} kg ≈ {fuerza_en_n:.1f} N**")
+        else:
+            fuerza_en_kg = cvm_max / 9.80665
+            st.caption(f"🔄 Equivalencia: **{cvm_max:.1f} N ≈ {fuerza_en_kg:.1f} kg**")
+        
+        st.markdown(f"#### Escalones Calculados (% CVM)")
         escalones_pct = [20, 40, 60, 80, 100]
-        fuerzas_obj = [cvm_max * (p / 100.0) for p in escalones_pct]
+        fuerzas_obj = [round(cvm_max * (p / 100.0), 1) for p in escalones_pct]
         
         df_escalones = pd.DataFrame({
             "Intensidad": [f"{p}% CVM" for p in escalones_pct],
-            "Fuerza (N)": fuerzas_obj
+            f"Fuerza ({unidad_simbolo})": fuerzas_obj
         })
         st.dataframe(df_escalones, hide_index=True, use_container_width=True)
 
     with col_data:
         st.subheader("📝 Tabla de Registro de Datos")
         
+        # Conversión interna para normalizar el cálculo de sEMG
+        cvm_n_norm = cvm_max * 9.80665 if es_kg else cvm_max
         semg_simulada = [
-            round(85.0 * (cvm_max / 380.0), 1),
-            round(190.0 * (cvm_max / 380.0), 1),
-            round(340.0 * (cvm_max / 380.0), 1),
-            round(580.0 * (cvm_max / 380.0), 1),
-            round(850.0 * (cvm_max / 380.0), 1)
+            round(85.0 * (cvm_n_norm / 380.0), 1),
+            round(190.0 * (cvm_n_norm / 380.0), 1),
+            round(340.0 * (cvm_n_norm / 380.0), 1),
+            round(580.0 * (cvm_n_norm / 380.0), 1),
+            round(850.0 * (cvm_n_norm / 380.0), 1)
         ]
         
         if modo_semg.startswith("Simulación"):
-            st.info("💡 **Modo Simulación Activo:** La curva de microvoltios (sEMG RMS) se calcula automáticamente siguiendo los principios fisiológicos.")
+            st.info("💡 **Modo Simulación Activo:** La curva de microvoltios (sEMG RMS) se calcula automáticamente siguiendo los principios electrofisiológicos.")
             semg_final = semg_simulada
         else:
             st.success("✍️ Ingrese los microvoltios (RMS) registrados en su software de sEMG:")
@@ -96,7 +122,7 @@ if modulo.startswith("1."):
             go.Bar(
                 x=[f"{p}%" for p in escalones_pct],
                 y=fuerzas_obj,
-                name="Fuerza Mecánica (Dinamómetro N)",
+                name=f"Fuerza Mecánica ({unidad_simbolo})",
                 marker_color="#1f77b4",
                 opacity=0.7
             ),
@@ -118,13 +144,13 @@ if modulo.startswith("1."):
         )
         
         fig_proto_a.update_layout(
-            title="Relación entre Fuerza Externa (N) y Actividad Bioeléctrica (μV)",
+            title=f"Relación entre Fuerza Externa ({unidad_simbolo}) y Actividad Bioeléctrica (μV)",
             xaxis_title="Intensidad de Contracción (% CVM)",
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
             template="plotly_white",
             height=420
         )
-        fig_proto_a.update_yaxes(title_text="Fuerza Mecánica (N)", secondary_y=False)
+        fig_proto_a.update_yaxes(title_text=f"Fuerza Mecánica ({unidad_simbolo})", secondary_y=False)
         fig_proto_a.update_yaxes(title_text="Amplitud sEMG (μV)", secondary_y=True)
         
         st.plotly_chart(fig_proto_a, use_container_width=True)
@@ -173,46 +199,52 @@ if modulo.startswith("1."):
 elif modulo.startswith("2."):
     st.header("🧬 Protocolo B: Relación Tensión-Longitud y el Efecto Titina")
     st.markdown(
-        """
+        f"""
         La fuerza total que registra el dinamómetro es la suma de dos componentes:
-        $$\\text{Tensión Total} = \\text{Tensión Activa (Puentes Actina-Miosina)} + \\text{Tensión Pasiva (Titina / Tejido Conectivo)}$$
+        $$\\text{{Tensión Total}} = \\text{{Tensión Activa (Puentes Actina-Miosina)}} + \\text{{Tensión Pasiva (Titina / Tejido Conectivo)}}$$
+        *(Unidad actual seleccionada: **{unidad_simbolo}**)*
         """
     )
     
     col_b_input, col_b_plot = st.columns([1, 2])
     
+    def_corta = round(180.0 * factor_conv, 1) if es_kg else 180.0
+    def_optima = round(320.0 * factor_conv, 1) if es_kg else 320.0
+    def_larga_p = round(110.0 * factor_conv, 1) if es_kg else 110.0
+    def_larga_t = round(290.0 * factor_conv, 1) if es_kg else 290.0
+    
     with col_b_input:
         st.subheader("📥 Registro por Ángulo Articular")
         
-        st.markdown("#### 1. Posición Corta (120° Flexión)")
-        corta_reposo = st.number_input("Reposo a 120° (N):", min_value=0.0, value=0.0, disabled=True)
-        corta_cvm = st.number_input("CVM Máxima a 120° (N):", min_value=0.0, value=180.0, step=5.0)
+        st.markdown(f"#### 1. Posición Corta (120° Flexión)")
+        corta_reposo = st.number_input(f"Reposo a 120° ({unidad_simbolo}):", min_value=0.0, value=0.0, disabled=True)
+        corta_cvm = st.number_input(f"CVM Máxima a 120° ({unidad_simbolo}):", min_value=0.0, value=float(def_corta), step=1.0 if es_kg else 5.0)
         
-        st.markdown("#### 2. Posición Óptima L₀ (90° Flexión)")
-        optima_reposo = st.number_input("Reposo a 90° (N):", min_value=0.0, value=0.0, disabled=True)
-        optima_cvm = st.number_input("CVM Máxima a 90° (N):", min_value=0.0, value=320.0, step=5.0)
+        st.markdown(f"#### 2. Posición Óptima L₀ (90° Flexión)")
+        optima_reposo = st.number_input(f"Reposo a 90° ({unidad_simbolo}):", min_value=0.0, value=0.0, disabled=True)
+        optima_cvm = st.number_input(f"CVM Máxima a 90° ({unidad_simbolo}):", min_value=0.0, value=float(def_optima), step=1.0 if es_kg else 5.0)
         
-        st.markdown("#### 3. Posición Larga / Estirado (0° Extensión)")
+        st.markdown(f"#### 3. Posición Larga / Estirado (0° Extensión)")
         larga_reposo = st.number_input(
-            "Reposo a 0° - Tensión Pasiva (N):",
+            f"Reposo a 0° - Tensión Pasiva ({unidad_simbolo}):",
             min_value=0.0,
-            value=110.0,
-            step=5.0,
+            value=float(def_larga_p),
+            step=1.0 if es_kg else 5.0,
             help="Fuerza registrada con el sujeto completamente relajado (sEMG = 0 μV)."
         )
         larga_cvm = st.number_input(
-            "CVM Máxima a 0° - Tensión Total (N):",
+            f"CVM Máxima a 0° - Tensión Total ({unidad_simbolo}):",
             min_value=0.0,
-            value=290.0,
-            step=5.0
+            value=float(def_larga_t),
+            step=1.0 if es_kg else 5.0
         )
         
-        activa_corta = corta_cvm - corta_reposo
-        activa_optima = optima_cvm - optima_reposo
-        activa_larga = max(0.0, larga_cvm - larga_reposo)
+        activa_corta = round(corta_cvm - corta_reposo, 1)
+        activa_optima = round(optima_cvm - optima_reposo, 1)
+        activa_larga = round(max(0.0, larga_cvm - larga_reposo), 1)
 
     with col_b_plot:
-        st.subheader("📊 Descomposición de Tensión: Activa vs. Pasiva (Titina)")
+        st.subheader(f"📊 Descomposición de Tensión: Activa vs. Pasiva (Titina)")
         
         angulos = ["120° (Corta)", "90° (Óptima L₀)", "0° (Larga - Estirada)"]
         
@@ -224,7 +256,7 @@ elif modulo.startswith("2."):
                 y=[corta_reposo, optima_reposo, larga_reposo],
                 name="Tensión Pasiva (Titina / CEP)",
                 marker_color="#2ca02c",
-                text=[f"{corta_reposo} N", f"{optima_reposo} N", f"{larga_reposo} N"],
+                text=[f"{corta_reposo} {unidad_simbolo}", f"{optima_reposo} {unidad_simbolo}", f"{larga_reposo} {unidad_simbolo}"],
                 textposition="inside"
             )
         )
@@ -235,16 +267,16 @@ elif modulo.startswith("2."):
                 y=[activa_corta, activa_optima, activa_larga],
                 name="Tensión Activa (Puentes Cruzados)",
                 marker_color="#1f77b4",
-                text=[f"{activa_corta} N", f"{activa_optima} N", f"{activa_larga} N"],
+                text=[f"{activa_corta} {unidad_simbolo}", f"{activa_optima} {unidad_simbolo}", f"{activa_larga} {unidad_simbolo}"],
                 textposition="inside"
             )
         )
         
         fig_proto_b.update_layout(
             barmode="stack",
-            title="Tensión Total = Tensión Pasiva (Resorte Titina) + Tensión Activa (Puentes Cruzados)",
+            title=f"Tensión Total = Tensión Pasiva (Titina) + Tensión Activa (Puentes Cruzados) [{unidad_simbolo}]",
             xaxis_title="Longitud Muscular / Posición Articular",
-            yaxis_title="Fuerza en Dinamómetro (N)",
+            yaxis_title=f"Fuerza en Dinamómetro ({unidad_simbolo})",
             template="plotly_white",
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
             height=430
@@ -262,7 +294,7 @@ elif modulo.startswith("2."):
             f"""
             <div style="background-color: #f8f9fa; padding: 18px; border-radius: 8px; border: 1px solid #ced4da; color: #1a1a1a; line-height: 1.5;">
                 <h4 style="color: #343a40; margin-top: 0;">1. Posición Corta (120°)</h4>
-                <p style="color: #222;"><b>Tensión Activa:</b> {activa_corta} N<br><b>Tensión Pasiva:</b> 0 N</p>
+                <p style="color: #222;"><b>Tensión Activa:</b> {activa_corta} {unidad_simbolo}<br><b>Tensión Pasiva:</b> 0 {unidad_simbolo}</p>
                 <p style="color: #222;"><b>Mecanismo Sarcómero:</b> Sarcómeros acortados (&lt; 1.65 μm). Los filamentos de actina se solapan entre sí e interfieren con la línea M, disminuyendo el anclaje de miosina.</p>
                 <p style="color: #222;"><b>Titina:</b> Plegada y sin tensión elástica.</p>
             </div>
@@ -275,7 +307,7 @@ elif modulo.startswith("2."):
             f"""
             <div style="background-color: #eef7ff; padding: 18px; border-radius: 8px; border: 1px solid #b6d4fe; color: #1a1a1a; line-height: 1.5;">
                 <h4 style="color: #084298; margin-top: 0;">2. Posición Óptima L₀ (90°)</h4>
-                <p style="color: #222;"><b>Tensión Activa:</b> {activa_optima} N (Máxima)<br><b>Tensión Pasiva:</b> 0 N</p>
+                <p style="color: #222;"><b>Tensión Activa:</b> {activa_optima} {unidad_simbolo} (Máxima)<br><b>Tensión Pasiva:</b> 0 {unidad_simbolo}</p>
                 <p style="color: #222;"><b>Mecanismo Sarcómero:</b> Alineamiento ideal (2.0 – 2.2 μm). Máximo acople y formación de puentes cruzados de actina-miosina con consumo de ATP.</p>
                 <p style="color: #222;"><b>Titina:</b> Longitud de reposo sin generar resistencia pasiva.</p>
             </div>
@@ -288,8 +320,8 @@ elif modulo.startswith("2."):
             f"""
             <div style="background-color: #eafaf1; padding: 18px; border-radius: 8px; border: 1px solid #a3cfbb; color: #1a1a1a; line-height: 1.5;">
                 <h4 style="color: #0f5132; margin-top: 0;">3. Posición Larga (0° Extensión)</h4>
-                <p style="color: #222;"><b>Tensión Pasiva (Titina):</b> {larga_reposo} N<br><b>Tensión Activa:</b> {activa_larga} N<br><b>Tensión Total:</b> {larga_cvm} N</p>
-                <p style="color: #222;"><b>Mecanismo de la Titina:</b> El sEMG en reposo marca <b>0 μV</b> (silencio bioeléctrico, sin gasto de ATP). El dinamómetro registra <b>{larga_reposo} N</b>.</p>
+                <p style="color: #222;"><b>Tensión Pasiva (Titina):</b> {larga_reposo} {unidad_simbolo}<br><b>Tensión Activa:</b> {activa_larga} {unidad_simbolo}<br><b>Tensión Total:</b> {larga_cvm} {unidad_simbolo}</p>
+                <p style="color: #222;"><b>Mecanismo de la Titina:</b> El sEMG en reposo marca <b>0 μV</b> (silencio bioeléctrico, sin gasto de ATP). El dinamómetro registra <b>{larga_reposo} {unidad_simbolo}</b>.</p>
                 <p style="color: #222;"><b>Explicación:</b> Resistencia mecánica pasiva del resorte molecular <b>Titina</b> y tejido conectivo (CEP) estirados.</p>
             </div>
             """,
@@ -301,15 +333,17 @@ elif modulo.startswith("2."):
 # -------------------------------------------------------------------------------------------------
 elif modulo.startswith("3."):
     st.header("📄 Resumen de Resultados para el Informe Técnico")
-    st.markdown("Valores estructurados listos para ser adjuntados al informe técnico de laboratorio.")
+    st.markdown(f"Valores estructurados listos para ser adjuntados al informe técnico en **{unidad_fuerza}**.")
     
     col_rep1, col_rep2 = st.columns(2)
+    
+    fuerzas_rep_a = [round(v * factor_conv, 1) if es_kg else v for v in [76.0, 152.0, 228.0, 304.0, 380.0]]
     
     with col_rep1:
         st.markdown("#### Tabla 1: Reclutamiento Neuromuscular")
         df_rep_a = pd.DataFrame({
             "Intensidad (% CVM)": ["20%", "40%", "60%", "80%", "100%"],
-            "Fuerza Dinamómetro (N)": [76.0, 152.0, 228.0, 304.0, 380.0],
+            f"Fuerza Dinamómetro ({unidad_simbolo})": fuerzas_rep_a,
             "sEMG RMS (μV)": [85.0, 190.0, 340.0, 580.0, 850.0],
             "Mecanismo Principal": [
                 "Principio de Henneman (Fibras Tipo I)",
@@ -321,13 +355,19 @@ elif modulo.startswith("3."):
         })
         st.dataframe(df_rep_a, hide_index=True, use_container_width=True)
         
+    p_rep = round(110.0 * factor_conv, 1) if es_kg else 110.0
+    act_c_rep = round(180.0 * factor_conv, 1) if es_kg else 180.0
+    act_o_rep = round(320.0 * factor_conv, 1) if es_kg else 320.0
+    act_l_rep = round(180.0 * factor_conv, 1) if es_kg else 180.0
+    tot_l_rep = round(290.0 * factor_conv, 1) if es_kg else 290.0
+
     with col_rep2:
         st.markdown("#### Tabla 2: Tensión-Longitud y Descomposición")
         df_rep_b = pd.DataFrame({
             "Posición / Ángulo": ["Corta (120°)", "Óptima (90°)", "Larga (0°)"],
-            "Tensión Pasiva (N)": [0.0, 0.0, 110.0],
-            "Tensión Activa (N)": [180.0, 320.0, 180.0],
-            "Tensión Total Pico (N)": [180.0, 320.0, 290.0],
+            f"Tensión Pasiva ({unidad_simbolo})": [0.0, 0.0, p_rep],
+            f"Tensión Activa ({unidad_simbolo})": [act_c_rep, act_o_rep, act_l_rep],
+            f"Tensión Total Pico ({unidad_simbolo})": [act_c_rep, act_o_rep, tot_l_rep],
             "Origen Fisiológico": [
                 "Solapamiento desfavorable de actina",
                 "Máximo acople de puentes cruzados (L₀)",
